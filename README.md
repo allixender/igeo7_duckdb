@@ -417,4 +417,4 @@ result sets or debugging.
 
 The Z7 core library files retain their original SPDX headers (see individual
 source files). The DuckDB extension wrapper (`src/igeo7_extension.cpp`,
-`CMakeLists.txt`, `sql/`) is MIT licensed.
+`CMakeLists.txt`, `sql/`) is currently AGPL licensed (due to DGGRID reference, could be revisited for later versions)
