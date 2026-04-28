@@ -87,3 +87,27 @@ SELECT igeo7_encode(8, 0,0,4,3,2, 7,7,7,7,7, 7,7,7,7,7, 7,7,7,7,7)
 SELECT (igeo7_encode(0, 0,1,6,1,6,1,2,0,6,2,4,1,3, 7,7,7,7,7,7,7)
         = 32023330408103935::UBIGINT)::BOOLEAN AS known_cell_match;
 -- Expected: true
+
+-- authalic conversion
+
+-- Test POINT
+SELECT 
+    'POINT (0 45)'::GEOMETRY as original,
+    igeo7_geo_to_authalic(original) as authalic,
+    igeo7_authalic_to_geo(authalic) as roundtrip;
+
+-- Test with reference values
+SELECT 
+    'POINT (0 45)'::GEOMETRY as original,
+    igeo7_geo_to_authalic(original) as actual_authalic,
+    'POINT (0 44.8717028734)'::GEOMETRY as expected_authalic;
+
+-- Test LINESTRING
+SELECT 
+    'LINESTRING (0 0, 0 30, 0 60)'::GEOMETRY as original,
+    igeo7_geo_to_authalic(original) as authalic;
+
+-- Test POLYGON
+SELECT 
+    'POLYGON ((0 0, 10 0, 10 10, 0 10, 0 0))'::GEOMETRY as original,
+    igeo7_geo_to_authalic(original) as authalic;

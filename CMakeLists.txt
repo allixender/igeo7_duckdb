@@ -52,12 +52,18 @@ message(STATUS "DuckDB include: ${DUCKDB_INCLUDE_DIR}")
 message(STATUS "DuckDB library: ${DUCKDB_LIBRARY}")
 
 # ─────────────────────────────────────────────────────────────────────────────
-# Z7 core library (from the existing C++ code)
+# Z7 and Auth core libraries
 # ─────────────────────────────────────────────────────────────────────────────
 add_library(z7_core STATIC
     src/z7/library.cpp
+    src/auth/authalic.cpp
+    src/auth/geo_auth.cpp
 )
-target_include_directories(z7_core PUBLIC ${CMAKE_SOURCE_DIR}/src/z7 )
+target_include_directories(z7_core PUBLIC 
+    ${CMAKE_SOURCE_DIR}/src/z7
+    ${CMAKE_SOURCE_DIR}/src/auth
+    ${DUCKDB_INCLUDE_DIR}
+)
 
 target_compile_options(z7_core PRIVATE
     $<$<CXX_COMPILER_ID:MSVC>:/Zc:__cplusplus>
@@ -148,4 +154,8 @@ if(BUILD_TESTS)
     add_executable(igeo7_test test/test_z7.cpp)
     target_link_libraries(igeo7_test PRIVATE z7_core)
     target_include_directories(igeo7_test PRIVATE src/z7)
+
+    add_executable(auth_test test/test_auth.cpp)
+    target_link_libraries(auth_test PRIVATE z7_core)
+    target_include_directories(auth_test PRIVATE src/auth)
 endif()

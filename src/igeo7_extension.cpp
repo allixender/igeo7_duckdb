@@ -9,6 +9,8 @@
 #include "duckdb/common/vector_operations/generic_executor.hpp"
 
 #include "z7/library.h"
+#include "auth/authalic.hpp"
+#include "auth/geo_auth.hpp"
 
 #include <array>
 #include <cstring>
@@ -20,6 +22,34 @@ namespace duckdb {
 // Shared config instance (stateless, default Z7 configuration)
 // ─────────────────────────────────────────────────────────────────────────────
 static const Z7::Z7Configuration DEFAULT_CONFIG{};
+
+// ─────────────────────────────────────────────────────────────────────────────
+// igeo7_geo_to_authalic(GEOMETRY) → GEOMETRY
+// ─────────────────────────────────────────────────────────────────────────────
+static void GeoToAuthalicFunction(DataChunk &args, ExpressionState &state, Vector &result) {
+	auto &input = args.data[0];
+	UnaryExecutor::Execute<string_t, string_t>(input, result, args.size(), [&](string_t wkb) {
+		auto size = wkb.GetSize();
+		auto result_wkb = StringVector::EmptyString(result, size);
+		auth::TransformWKB(wkb.GetData(), size, result_wkb.GetDataWriteable(), true);
+		result_wkb.Finalize();
+		return result_wkb;
+	});
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
+// igeo7_authalic_to_geo(GEOMETRY) → GEOMETRY
+// ─────────────────────────────────────────────────────────────────────────────
+static void GeoFromAuthalicFunction(DataChunk &args, ExpressionState &state, Vector &result) {
+	auto &input = args.data[0];
+	UnaryExecutor::Execute<string_t, string_t>(input, result, args.size(), [&](string_t wkb) {
+		auto size = wkb.GetSize();
+		auto result_wkb = StringVector::EmptyString(result, size);
+		auth::TransformWKB(wkb.GetData(), size, result_wkb.GetDataWriteable(), false);
+		result_wkb.Finalize();
+		return result_wkb;
+	});
+}
 
 // ─────────────────────────────────────────────────────────────────────────────
 // igeo7_get_resolution(UBIGINT) → INTEGER
@@ -291,6 +321,14 @@ static void EncodeFunction(DataChunk &args, ExpressionState &state, Vector &resu
 // Extension entry point
 // ─────────────────────────────────────────────────────────────────────────────
 static void LoadInternal(ExtensionLoader &loader) {
+    // igeo7_geo_to_authalic(GEOMETRY) → GEOMETRY
+    loader.RegisterFunction(
+        ScalarFunction("igeo7_geo_to_authalic", {LogicalType::GEOMETRY()}, LogicalType::GEOMETRY(), GeoToAuthalicFunction));
+
+    // igeo7_authalic_to_geo(GEOMETRY) → GEOMETRY
+    loader.RegisterFunction(
+        ScalarFunction("igeo7_authalic_to_geo", {LogicalType::GEOMETRY()}, LogicalType::GEOMETRY(), GeoFromAuthalicFunction));
+
     // igeo7_get_resolution(UBIGINT) → INTEGER
     loader.RegisterFunction(
         ScalarFunction("igeo7_get_resolution", {LogicalType::UBIGINT}, LogicalType::INTEGER, GetResolutionFunction));
