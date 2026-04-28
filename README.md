@@ -1,9 +1,30 @@
 # DuckDB IGEO7/Z7 Extension
 
 A DuckDB loadable extension providing native scalar functions for the IGEO7
-(Z7) hexagonal discrete global grid system. Wraps the [C++ Z7 library](https://github.com/wrenoud/Z7/) for
+(Z7) hexagonal discrete global grid system. Wraps the C++ Z7 library for
 high-performance bit-level index manipulation and neighbour traversal directly
 inside DuckDB queries.
+
+This extension codes should be perfect synergy with: [am2222/duckdb-dggs](https://github.com/am2222/duckdb-dggs)
+
+## Overview: A Hierarchically Indexed Hexagonal Equal-Area Discrete Global Grid System
+
+Hexagonal Discrete Global Grid Systems (DGGS) offer significant advantages for spatial analysis due to their uniform cell shapes and efficient indexing. Among the three central place apertures (3, 4, and 7), aperture 7 subdivisions exhibit very desirable properties, including the preservation of hexagonal symmetry and the formation of unambiguous indexing hierarchies.
+
+Interest in hierarchically indexed aperture 7 hexagonal DGGS has recently increased due to the popularity of the H3 DGGS. But there are currently no open-source equal-area aperture 7 hexagonal DGGS available, that provide similar indexing capabilities like H3.
+
+We present IGEO7, a novel pure aperture 7 hexagonal DGGS, and Z7, its associated hierarchical integer indexing system. In contrast to H3, where cell sizes vary by up to ±50% across the globe, IGEO7 uses cells of equal area, making it a true equal-area DGGS.
+
+IGEO7 and Z7 are implemented in the open-source software DGGRID. We also present a use case for on-demand suitability modeling to demonstrate a practical application of this new DGGS.
+Practical information and sphere vs ellipsoid
+
+The original IGEO7 implementation is available in the DGGRID software since version 8.41 and is a ISEA7H type DGGS with the new Z7 indexing system.
+
+Recent developments in the OGC API DGGS standard draft make reference to refinement ratio 7 DGGRS with ISEA projection. In order to have DGGH and ZIRS compliant with the OGC DGGS standard, we aim to enable a few minor adjustments to IGEO7::
+
+- to apply authalic conversion to the WGS84 ellipsoid instead of the spherical approximation (based off geographiclib)
+- a rotation of the base icosahedron of 0.05 degrees from 11.25 to 11.2 to align the vertices better with water bodies through a specific parameter in DGGRID/duck-dggs, e.g. dggs_vert0_lon / pole_lon_deg = 11.2
+
 
 ## Background (wrenoud/Z7/ and IGEO7)
 
@@ -50,6 +71,7 @@ to odd resolutions and CCW to even resolutions.
 
 [lucas1982]: https://apps.dtic.mil/sti/tr/pdf/ADA125710.pdf
 
+
 ## Index format
 
 Z7 packs every cell into a single `UBIGINT`:
@@ -87,6 +109,8 @@ digit slots separated by dots: `08-0.0.4.3.2.7.7.7.7.7.7.7.7.7.7.7.7.7.7.7`.
 | `igeo7_get_neighbour` | `(UBIGINT, INTEGER) → UBIGINT` | Single neighbour by direction (1–6) |
 | `igeo7_first_non_zero` | `(UBIGINT) → INTEGER` | Position of first non-zero digit slot |
 | `igeo7_is_valid` | `(UBIGINT) → BOOLEAN` | `FALSE` when index equals the invalid sentinel (`UINT64_MAX`) |
+| `igeo7_geo_to_authalic` | `(GEOMETRY) → GEOMETRY` | Convert geodetic latitudes to authalic latitudes (WGS84) |
+| `igeo7_authalic_to_geo` | `(GEOMETRY) → GEOMETRY` | Convert authalic latitudes back to geodetic (WGS84) |
 
 ## SQL companion macros (`sql/igeo7_macros.sql`)
 
@@ -152,12 +176,13 @@ cmake .. -DDUCKDB_DIR=/absolute/path/to/duckdb \
 This produces **`build/igeo7.duckdb_extension`** with the required binary
 metadata footer automatically appended post-build.
 
-### Build the standalone Z7 test (no DuckDB required)
+### Build the standalone Z7 and Authalic tests (no DuckDB required)
 
 ```bash
 cmake .. -DBUILD_TESTS=ON -DDUCKDB_DIR=$(pwd)/../duckdb
-make igeo7_test
+make igeo7_test auth_test
 ./igeo7_test
+./auth_test
 ```
 
 ---
@@ -171,7 +196,23 @@ CLI (or run `SET allow_unsigned_extensions = true;` inside an existing session).
 ```bash
 # One-liner from the duckdb_igeo7/ directory
 duckdb/build/release/duckdb -unsigned \
-  -c "LOAD 'build/igeo7.duckdb_extension'; SELECT igeo7_to_string(igeo7_from_string('0800432'));"
+  -c "LOAD '$(pwd)/build/igeo7.duckdb_extension'; SELECT igeo7_to_string(igeo7_from_string('0800432'));"
+```
+
+### Authalic latitude conversion
+
+The conversion follows Karney (2022) for high-performance, high-precision
+mapping between geodetic ($\phi$) and authalic ($\xi$) latitudes on the WGS84
+ellipsoid. It operates on all vertices of a `GEOMETRY` object.
+
+```sql
+-- Convert a point from geodetic to authalic
+SELECT igeo7_geo_to_authalic('POINT (0 45)'::GEOMETRY);
+-- POINT (0 44.87170287343394)
+
+-- Round-trip conversion
+SELECT igeo7_authalic_to_geo(igeo7_geo_to_authalic('POINT (0 45)'::GEOMETRY));
+-- POINT (0 45)
 ```
 
 Inside a session or SQL script:
@@ -392,6 +433,9 @@ duckdb_igeo7/
 ├── README.md                       # This file
 ├── src/
 │   ├── igeo7_extension.cpp         # Extension entry point and all C++ functions
+│   ├── auth/                       # Authalic conversion (Karney 2022)
+│   │   ├── authalic.hpp/cpp        # Core math & Fourier coefficients
+│   │   └── geo_auth.hpp/cpp        # WKB vertex transformer
 │   └── z7/                         # Z7 C++ core library (upstream, unmodified)
 │       ├── library.h
 │       ├── library.cpp
@@ -460,4 +504,4 @@ result sets or debugging.
 
 The Z7 core library files retain their original SPDX headers (see individual
 source files). The DuckDB extension wrapper (`src/igeo7_extension.cpp`,
-`CMakeLists.txt`, `sql/`) is currently AGPL licensed (due to DGGRID reference, could be revisited for later versions)
+`CMakeLists.txt`, `sql/`) is MIT licensed.
